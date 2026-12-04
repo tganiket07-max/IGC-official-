@@ -43,8 +43,8 @@
 <div id="feed"></div>
 </section>
 <section id="explore" class="section"><div class="card"><h2>Explore IGC</h2><input id="search" placeholder="Search posts and people..." oninput="renderExplore()"></div><div id="exploreFeed"></div></section>
-<section id="messages" class="section"><div class="card"><h2>Messages</h2><p class="muted">Your private conversations will appear here after account and database setup.</p><div class="field"><label>Find a conversation</label><input placeholder="Search username"></div><button onclick="alert('Messaging needs cloud authentication and database configuration.')">New message</button></div></section>
-<section id="groups" class="section"><div class="card"><div class="split"><h2>Groups</h2><button onclick="createGroup()">＋ Create group</button></div><p class="muted">Create a community and invite people. Cloud group messaging requires backend setup.</p><div id="groupList"><div class="empty">No groups created in this browser yet.</div></div></div></section>
+<section id="messages" class="section"><div class="card"><h2>Direct messages</h2><p class="muted">Search a member to start a private chat. Sign in is required.</p><div class="field"><label>Find people</label><input id="chatSearch" placeholder="Search username..." oninput="searchChatPeople()"></div><div id="chatPeople"></div></div><div class="card" id="directChatPanel"><div class="split"><h3 id="directChatTitle">Choose a conversation</h3><button class="ghost" onclick="loadDirectMessages()">Refresh</button></div><div id="directMessages" class="empty">Search for a member above to start chatting.</div><div class="field"><textarea id="directDraft" rows="2" placeholder="Write a message..."></textarea></div><button onclick="sendDirectMessage()">Send message</button><p class="notice" id="directMsgStatus">Messages are stored in your cloud account.</p></div></section>
+<section id="groups" class="section"><div class="card"><div class="split"><h2>Community groups</h2><button onclick="createCloudGroup()">＋ Create group</button></div><p class="muted">Browse public groups, join a community and chat with its members.</p><div id="groupList"><div class="empty">Sign in to load groups.</div></div></div><div class="card" id="groupChatPanel"><div class="split"><h3 id="groupChatTitle">Group chat</h3><button class="ghost" onclick="loadGroupMessages()">Refresh</button></div><div id="groupMessages" class="empty">Open a group to see its messages.</div><div class="field"><textarea id="groupDraft" rows="2" placeholder="Message this group..."></textarea></div><button onclick="sendGroupMessage()">Send to group</button><p class="notice" id="groupMsgStatus">Only group members can read and send group messages.</p></div></section>
 <section id="notifications" class="section"><div class="card"><h2>Notifications</h2><p class="muted">Likes, follows, mentions and group activity will show here when connected to a live backend.</p></div></section>
 <section id="profile" class="section"><div class="card"><div class="split"><div class="posthead"><div class="avatar">Y</div><div><b id="profileName">Your profile</b><small id="profileHandle">@yourusername</small></div></div><button class="ghost" onclick="editProfile()">Edit profile</button></div><p id="bio">Build your IGC Social profile.</p><hr style="border-color:var(--line)"><div class="split"><span><b id="postCount">0</b> posts</span><span><b>0</b> followers</span><span><b>0</b> following</span></div><div id="myPosts"></div></div></section>
 <section id="settings" class="section"><div class="card"><h2>Settings</h2><div class="field"><label>Display name</label><input id="settingName" placeholder="Your name"></div><div class="field"><label>Username</label><input id="settingHandle" placeholder="username"></div><div class="field"><label>Bio</label><textarea id="settingBio" rows="3" placeholder="A little about you"></textarea></div><button onclick="saveProfile()">Save profile</button><p class="notice">This preview saves locally in this browser. It is not a cloud account or secure login.</p></div><div class="card"><h3>Zenvix AI</h3><p class="muted">AI should respond only when a user mentions <b>@zenvix ai</b> in a chat. Live AI needs a securely configured server-side API.</p></div></section>
@@ -187,5 +187,79 @@ window.saveProfile=async function(){
 };
 igcCloud.auth.getSession().then(({data})=>igcSetAuth(data.session));
 igcCloud.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==igcSession?.user?.id)igcSetAuth(session)});
+</script>
+
+<script>
+let igcSelectedChat=null,igcSelectedGroup=null,igcKnownGroups=[];
+function igcNeedLogin(){if(!igcSession){igcAuthMessage("Sign in first to use this feature.");return false}return true}
+async function searchChatPeople(){
+ const el=document.getElementById("chatPeople");if(!el)return;
+ const q=document.getElementById("chatSearch").value.trim().toLowerCase();
+ if(!igcNeedLogin()){el.innerHTML='<p class="muted">Sign in to find members.</p>';return}
+ if(q.length<2){el.innerHTML='<p class="muted">Type at least 2 characters.</p>';return}
+ const {data,error}=await igcCloud.from("profiles").select("id,username,display_name").ilike("username","%"+q+"%").neq("id",igcSession.user.id).limit(12);
+ if(error){el.textContent=error.message;return}
+ el.innerHTML=(data||[]).map(p=>'<div class="person"><div class="avatar">'+esc((p.username||"U")[0].toUpperCase())+'</div><div><b>'+esc(p.display_name||p.username)+'</b><small>@'+esc(p.username)+'</small></div><button onclick="openDirectChat(\''+p.id+'\',\''+esc(p.username)+'\')">Message</button></div>').join("")||'<p class="muted">No matching members found.</p>';
+}
+async function openDirectChat(userId,username){if(!igcNeedLogin())return;igcSelectedChat={id:userId,username};document.getElementById("directChatTitle").textContent="@"+username;await loadDirectMessages()}
+async function loadDirectMessages(){
+ if(!igcNeedLogin()||!igcSelectedChat)return;
+ const el=document.getElementById("directMessages");el.innerHTML='<p class="muted">Loading messages…</p>';
+ const me=igcSession.user.id,them=igcSelectedChat.id;
+ const filter="and(sender_id.eq."+me+",recipient_id.eq."+them+"),and(sender_id.eq."+them+",recipient_id.eq."+me+")";
+ const {data,error}=await igcCloud.from("messages").select("id,sender_id,recipient_id,content,created_at").or(filter).is("group_id",null).order("created_at",{ascending:true}).limit(100);
+ if(error){el.textContent="Could not load messages: "+error.message;return}
+ el.innerHTML=(data||[]).map(m=>'<div style="display:flex;justify-content:'+(m.sender_id===me?'flex-end':'flex-start')+';margin:8px 0"><div style="max-width:85%;padding:10px 12px;border-radius:14px;background:'+(m.sender_id===me?'#164c50':'#14253a')+'"><div>'+esc(m.content)+'</div><small>'+new Date(m.created_at).toLocaleString()+'</small></div></div>').join("")||'<p class="muted">No messages yet. Say hello!</p>';
+ el.scrollTop=el.scrollHeight;
+}
+async function sendDirectMessage(){
+ if(!igcNeedLogin()||!igcSelectedChat)return;
+ const box=document.getElementById("directDraft"),content=box.value.trim();if(!content)return;
+ const {error}=await igcCloud.from("messages").insert({sender_id:igcSession.user.id,recipient_id:igcSelectedChat.id,content});
+ if(error){document.getElementById("directMsgStatus").textContent="Send failed: "+error.message;return}
+ box.value="";document.getElementById("directMsgStatus").textContent="Message sent.";await loadDirectMessages();
+}
+async function createCloudGroup(){
+ if(!igcNeedLogin())return;
+ const name=prompt("Group name (2–50 characters):");if(!name||name.trim().length<2||name.trim().length>50)return;
+ const description=prompt("Group description (optional):")||"";
+ const {data,error}=await igcCloud.from("social_groups").insert({name:name.trim(),description:description.trim(),owner_id:igcSession.user.id,is_public:true}).select("id,name,description,owner_id,is_public").single();
+ if(error){alert("Could not create group: "+error.message);return}
+ const {error:memberError}=await igcCloud.from("group_members").insert({group_id:data.id,user_id:igcSession.user.id,role:"owner"});
+ if(memberError){alert("Group created, but owner membership could not be added: "+memberError.message);return}
+ await loadCloudGroups();await openCloudGroup(data.id,data.name);
+}
+async function loadCloudGroups(){
+ const el=document.getElementById("groupList");if(!el)return;
+ if(!igcNeedLogin()){el.innerHTML='<div class="empty">Sign in to load groups.</div>';return}
+ const {data,error}=await igcCloud.from("social_groups").select("id,name,description,owner_id,is_public,created_at").order("created_at",{ascending:false}).limit(100);
+ if(error){el.textContent="Could not load groups: "+error.message;return}
+ const {data:members}=await igcCloud.from("group_members").select("group_id,user_id,role").eq("user_id",igcSession.user.id);
+ const memberSet=new Set((members||[]).map(m=>m.group_id));
+ igcKnownGroups=data||[];
+ el.innerHTML=igcKnownGroups.map(g=>'<div class="person"><div class="avatar">♧</div><div><b>'+esc(g.name)+'</b><small>'+esc(g.description||"Community group")+'</small></div>'+(memberSet.has(g.id)?'<button onclick="openCloudGroup(\''+g.id+'\',\''+esc(g.name)+'\')">Open chat</button>':(g.is_public?'<button onclick="joinCloudGroup(\''+g.id+'\')">Join</button>':'<span class="tag">Private</span>'))+'</div>').join("")||'<div class="empty">No groups yet. Create the first group.</div>';
+}
+async function joinCloudGroup(id){if(!igcNeedLogin())return;const {error}=await igcCloud.from("group_members").insert({group_id:id,user_id:igcSession.user.id,role:"member"});if(error){alert("Could not join group: "+error.message);return}await loadCloudGroups();const g=igcKnownGroups.find(x=>x.id===id);if(g)await openCloudGroup(g.id,g.name)}
+async function openCloudGroup(id,name){if(!igcNeedLogin())return;igcSelectedGroup={id,name};document.getElementById("groupChatTitle").textContent=name;await loadGroupMessages()}
+async function loadGroupMessages(){
+ if(!igcNeedLogin()||!igcSelectedGroup)return;
+ const el=document.getElementById("groupMessages");el.innerHTML='<p class="muted">Loading group messages…</p>';
+ const {data,error}=await igcCloud.from("messages").select("id,sender_id,content,created_at,profiles:sender_id(username)").eq("group_id",igcSelectedGroup.id).order("created_at",{ascending:true}).limit(100);
+ if(error){
+   const retry=await igcCloud.from("messages").select("id,sender_id,content,created_at").eq("group_id",igcSelectedGroup.id).order("created_at",{ascending:true}).limit(100);
+   if(retry.error){el.textContent="Could not load group messages: "+retry.error.message;return}
+   el.innerHTML=(retry.data||[]).map(m=>'<div style="padding:8px 0"><b>'+(m.sender_id===igcSession.user.id?'You':'Member')+'</b>: '+esc(m.content)+'<small> · '+new Date(m.created_at).toLocaleString()+'</small></div>').join("")||'<p class="muted">No messages yet. Start the conversation.</p>';return;
+ }
+ el.innerHTML=(data||[]).map(m=>'<div style="padding:8px 0"><b>'+(m.sender_id===igcSession.user.id?'You':'Member')+'</b>: '+esc(m.content)+'<small> · '+new Date(m.created_at).toLocaleString()+'</small></div>').join("")||'<p class="muted">No messages yet. Start the conversation.</p>';
+}
+async function sendGroupMessage(){
+ if(!igcNeedLogin()||!igcSelectedGroup)return;
+ const box=document.getElementById("groupDraft"),content=box.value.trim();if(!content)return;
+ const {error}=await igcCloud.from("messages").insert({sender_id:igcSession.user.id,group_id:igcSelectedGroup.id,recipient_id:null,content});
+ if(error){document.getElementById("groupMsgStatus").textContent="Send failed: "+error.message;return}
+ box.value="";document.getElementById("groupMsgStatus").textContent="Message sent.";await loadGroupMessages();
+}
+const igcOldSetAuth=igcSetAuth;
+igcSetAuth=function(session){igcOldSetAuth(session);if(session){loadCloudGroups();}else{igcSelectedChat=null;igcSelectedGroup=null;document.getElementById("chatPeople").innerHTML="";document.getElementById("groupList").innerHTML='<div class="empty">Sign in to load groups.</div>';}}
 </script>
 </body></html>
