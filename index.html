@@ -260,7 +260,7 @@ async function sendGroupMessage(){
  box.value="";document.getElementById("groupMsgStatus").textContent="Message sent.";await loadGroupMessages();
 }
 const igcOldSetAuth=igcSetAuth;
-igcSetAuth=function(session){igcOldSetAuth(session);if(session){loadCloudGroups();}else{igcSelectedChat=null;igcSelectedGroup=null;document.getElementById("chatPeople").innerHTML="";document.getElementById("groupList").innerHTML='<div class="empty">Sign in to load groups.</div>';}}
+igcSetAuth=function(session){igcOldSetAuth(session);if(session){loadCloudGroups();igcRenderSuggestions();}else{igcSelectedChat=null;igcSelectedGroup=null;document.getElementById("chatPeople").innerHTML="";document.getElementById("groupList").innerHTML='<div class="empty">Sign in to load groups.</div>';}}
 </script>
 
 <script>
@@ -279,7 +279,7 @@ async function igcAddComment(postId){
  if(!igcNeedLogin())return;const input=document.getElementById("comment-input-"+postId);const content=input?.value.trim();if(!content)return;
  const {error}=await igcCloud.from("comments").insert({post_id:postId,user_id:igcSession.user.id,content});
  if(error){alert("Could not add comment: "+error.message);return}
- await igcToggleComments(postId);const area=document.getElementById("comments-"+postId);if(area)area.style.display="block";await igcToggleComments(postId);
+ const area=document.getElementById("comments-"+postId);if(area){area.style.display="none";}await igcToggleComments(postId);
 }
 async function igcRenderSuggestions(){
  const el=document.getElementById("suggestions");if(!el||!igcSession)return;
