@@ -260,7 +260,7 @@ async function sendGroupMessage(){
  box.value="";document.getElementById("groupMsgStatus").textContent="Message sent.";await loadGroupMessages();
 }
 const igcOldSetAuth=igcSetAuth;
-igcSetAuth=function(session){igcOldSetAuth(session);if(session){loadCloudGroups();igcRenderSuggestions();}else{igcSelectedChat=null;igcSelectedGroup=null;document.getElementById("chatPeople").innerHTML="";document.getElementById("groupList").innerHTML='<div class="empty">Sign in to load groups.</div>';}}
+igcSetAuth=function(session){igcOldSetAuth(session);if(session){loadCloudGroups();igcRenderSuggestions();igcStartRealtime();}else{if(igcLiveChannel){igcCloud.removeChannel(igcLiveChannel);igcLiveChannel=null;}igcSelectedChat=null;igcSelectedGroup=null;document.getElementById("chatPeople").innerHTML="";document.getElementById("groupList").innerHTML='<div class="empty">Sign in to load groups.</div>';}}
 </script>
 
 <script>
@@ -297,4 +297,14 @@ async function igcToggleFollow(id){
  if(result.error){alert("Follow update failed: "+result.error.message);return}
  await igcRenderSuggestions();
 }
-</body></html>
+<script>
+let igcLiveChannel=null;
+function igcStartRealtime(){
+ if(!igcSession||igcLiveChannel)return;
+ igcLiveChannel=igcCloud.channel("igc-live-"+igcSession.user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages"},payload=>{
+  const m=payload.new||{};
+  if(igcSelectedChat&&(m.sender_id===igcSelectedChat.id||m.recipient_id===igcSelectedChat.id)&&(m.sender_id===igcSession.user.id||m.recipient_id===igcSession.user.id))loadDirectMessages();
+  if(igcSelectedGroup&&m.group_id===igcSelectedGroup.id)loadGroupMessages();
+ }).subscribe();
+}
+</script></body></html>
