@@ -29,7 +29,7 @@ on conflict (user_id) do nothing;
 Profiles, posts, likes, friendships, follows, comments, social groups, group members, messages and admins are in the Supabase database with RLS enabled. A database trigger creates a profile on signup. The public `post-images` Storage bucket serves post images (JPG, PNG, WEBP, GIF; max 5 MB); authenticated users can upload only into their own user-ID folder.
 
 ## Honest MVP status
-- Implemented in code: account signup/sign-in UI, cloud feed with caption + optional image upload/preview, cloud like/unlike, comments, follow/unfollow, direct messaging, public group creation/joining and group chat UI, realtime message refresh, separate admin UI for verification and post removal.
+- Implemented in code: account signup/sign-in UI, cloud feed with caption + optional image upload/preview, cloud like/unlike, comments, follow/unfollow, direct messaging, public group creation/joining, group chat UI, realtime message refresh, notifications for likes/comments/follows, separate admin UI for verification and post removal.
 - Database foundation: follows, comments, groups/members and direct/group messages with RLS policies.
 - Still remaining: full private-account approval workflow, user blocking/suspension, report/appeal workflow, notifications, media in chat, richer profile/follower counts, and Zenvix AI server integration. Core chat/group flows still need end-to-end testing with separate accounts.
 - The current app is a web frontend, not an Android APK. GitHub Actions deployment is configured, but GitHub Pages is not enabled for this repository yet; the workflow cannot create the Pages site automatically with its current integration permissions.
