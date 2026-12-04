@@ -306,9 +306,12 @@ function igcStartRealtime(){
   const m=payload.new||{};
   if(igcSelectedChat&&(m.sender_id===igcSelectedChat.id||m.recipient_id===igcSelectedChat.id)&&(m.sender_id===igcSession.user.id||m.recipient_id===igcSession.user.id))loadDirectMessages();
   if(igcSelectedGroup&&m.group_id===igcSelectedGroup.id)loadGroupMessages();
- }).subscribe();
+ }).on("postgres_changes",{event:"INSERT",schema:"public",table:"notifications",filter:"user_id=eq."+igcSession.user.id},()=>{if(document.getElementById("notifications").classList.contains("active"))loadCloudNotifications();}).subscribe();
 }
 </script><script>
 async function loadCloudNotifications(){const el=document.getElementById("notificationList");if(!el)return;if(!igcNeedLogin()){el.innerHTML='<p class="muted">Sign in to see your notifications.</p>';return}const {data,error}=await igcCloud.from("notifications").select("id,actor_id,type,post_id,message,read_at,created_at").order("created_at",{ascending:false}).limit(100);if(error){el.textContent="Notifications unavailable: "+error.message;return}const items=data||[];let names={};const ids=[...new Set(items.map(n=>n.actor_id).filter(Boolean))];if(ids.length){const r=await igcCloud.from("profiles").select("id,username,display_name").in("id",ids);(r.data||[]).forEach(p=>names[p.id]=p.display_name||p.username)}el.innerHTML=items.map(n=>'<div class="person" style="padding:10px;border-radius:12px;background:'+(n.read_at?'transparent':'#14253a')+'"><div class="avatar">'+esc((names[n.actor_id]||"I")[0].toUpperCase())+'</div><div><b>'+esc(names[n.actor_id]||"IGC member")+'</b> '+esc(n.message)+'<small>'+new Date(n.created_at).toLocaleString()+'</small></div><span class="tag">'+esc(n.type)+'</span></div>').join("")||'<p class="muted">You’re all caught up. New likes, comments and follows will appear here.</p>'}
 async function markNotificationsRead(){if(!igcNeedLogin())return;const {error}=await igcCloud.from("notifications").update({read_at:new Date().toISOString()}).is("read_at",null);if(error){alert("Could not mark notifications read: "+error.message);return}await loadCloudNotifications()}
+</script><script>
+const igcBaseShowPage=showPage;
+showPage=function(page){igcBaseShowPage(page);if(page==="notifications")loadCloudNotifications();};
 </script></body></html>
