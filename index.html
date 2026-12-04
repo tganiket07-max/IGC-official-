@@ -297,6 +297,7 @@ async function igcToggleFollow(id){
  if(result.error){alert("Follow update failed: "+result.error.message);return}
  await igcRenderSuggestions();
 }
+</script>
 <script>
 let igcLiveChannel=null;
 function igcStartRealtime(){
