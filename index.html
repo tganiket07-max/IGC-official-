@@ -128,10 +128,11 @@ function igcCloudPostHTML(p){
  const handle=esc(p.profiles?.username||"member");
  const caption=esc(p.caption||"");
  const letter=esc((p.profiles?.username||"I")[0].toUpperCase());
- return '<article class="card"><div class="posthead"><div class="avatar">'+letter+'</div><div><b>'+name+'</b><br><small>@'+handle+' · cloud post</small></div><span style="margin-left:auto" class="tag">IGC</span></div><p>'+caption+'</p><div class="postart">IGC SOCIAL</div><div class="postactions"><button class="ghost" onclick="igcLikePost(\''+p.id+'\')">♡ Like</button><span class="muted" style="padding:10px">Cloud post</span></div></article>';
+ const media=p.image_path?'<img src="'+esc(p.image_path)+'" alt="Post image" loading="lazy" style="width:100%;max-height:520px;object-fit:contain;background:#081522;border-radius:14px">' : '<div class="postart">IGC SOCIAL</div>';
+ return '<article class="card"><div class="posthead"><div class="avatar">'+letter+'</div><div><b>'+name+'</b><br><small>@'+handle+' · cloud post</small></div><span style="margin-left:auto" class="tag">IGC</span></div><p>'+caption+'</p>'+media+'<div class="postactions"><button class="ghost" onclick="igcLikePost(\''+p.id+'\')">♡ Like</button><span class="muted" style="padding:10px">Cloud post</span></div></article>';
 }
 async function igcLoadCloudPosts(){
- const {data,error}=await igcCloud.from("posts").select("id,user_id,caption,kind,created_at,profiles(username,display_name)").eq("kind","post").order("created_at",{ascending:false}).limit(50);
+ const {data,error}=await igcCloud.from("posts").select("id,user_id,image_path,caption,kind,created_at,profiles(username,display_name)").eq("kind","post").order("created_at",{ascending:false}).limit(50);
  if(error){igcAuthMessage("Cloud feed: "+error.message);return}
  igcCloudPosts=data||[];
  const feed=document.getElementById("feed");
@@ -151,16 +152,25 @@ async function igcLikePost(postId){
  if(result.error){igcAuthMessage(result.error.message);return}
  igcAuthMessage(existing?"Like removed.":"Post liked.");await igcLoadCloudPosts();
 }
-const igcOldPublishPost=publishPost;
 publishPost=async function(){
  if(!igcSession){igcAuthMessage("Sign in before publishing a cloud post.");return}
  const text=document.getElementById("postText").value.trim();
- if(!text){alert("Please write something first.");return}
- const imagePath=igcSession.user.id+"/"+crypto.randomUUID()+".txt";
- const {error}=await igcCloud.from("posts").insert({user_id:igcSession.user.id,image_path:imagePath,caption:text,kind:"post"});
- if(error){igcAuthMessage("Could not publish: "+error.message);return}
- document.getElementById("postText").value="";document.getElementById("postImage").value="";
- closeCreate();showPage("home");igcAuthMessage("Post published to cloud.");await igcLoadCloudPosts();
+ const file=document.getElementById("postImageFile").files?.[0]||null;
+ if(!text&&!file){igcAuthMessage("Write a caption or choose an image before publishing.");return}
+ if(file&&(!["image/jpeg","image/png","image/webp","image/gif"].includes(file.type)||file.size>5*1024*1024)){igcAuthMessage("Choose a JPG, PNG, WEBP or GIF image under 5 MB.");return}
+ const button=document.getElementById("publishPostButton");button.disabled=true;button.textContent="Publishing…";
+ try{
+   let imageUrl=null;
+   if(file){const ext=({"image/jpeg":"jpg","image/png":"png","image/webp":"webp","image/gif":"gif"})[file.type];const path=igcSession.user.id+"/"+crypto.randomUUID()+"."+ext;
+     const {error:uploadError}=await igcCloud.storage.from("post-images").upload(path,file,{contentType:file.type,upsert:false});
+     if(uploadError)throw uploadError;
+     imageUrl=igcCloud.storage.from("post-images").getPublicUrl(path).data.publicUrl;
+   }
+   const {error}=await igcCloud.from("posts").insert({user_id:igcSession.user.id,image_path:imageUrl,caption:text,kind:"post"});
+   if(error)throw error;
+   resetPostComposer();closeCreate();showPage("home");igcAuthMessage("Post published to cloud feed.");await igcLoadCloudPosts();
+ }catch(error){igcAuthMessage("Could not publish post: "+(error.message||"Please try again."));}
+ finally{button.disabled=false;button.textContent="Publish post";}
 }
 renderFeed= function(){if(igcSession){igcLoadCloudPosts();return}document.getElementById("feed").innerHTML='<div class="card empty">Sign in above to view real cloud posts. Preview posts are hidden until you sign in.</div>';document.getElementById("myPosts").innerHTML='<p class="muted">Sign in to view your cloud posts.</p>';document.getElementById("postCount").textContent="0";}
 window.saveProfile=async function(){
