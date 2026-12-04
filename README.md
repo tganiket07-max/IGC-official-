@@ -3,7 +3,7 @@
 Repository: https://github.com/tganiket07-max/IGC-official-
 
 ## Current files
-- `index.html` — social frontend with Supabase email/password sign-up/sign-in and cloud text posts/likes.
+- `index.html` — social frontend with Supabase email/password sign-up/sign-in, cloud posts with captions and optional image uploads, and cloud likes.
 - `admin.html` — separate admin-control page. The database checks admin status before showing controls.
 
 ## Supabase project
@@ -26,12 +26,12 @@ on conflict (user_id) do nothing;
 4. Open `admin.html` and sign in with that account. The app checks `public.is_admin()` in the database. Do not make the admins table publicly writable.
 
 ## Backend tables
-Profiles, posts, likes, friendships, follows, comments, social groups, group members, messages and admins are in the Supabase database with RLS enabled. A database trigger creates a profile on signup.
+Profiles, posts, likes, friendships, follows, comments, social groups, group members, messages and admins are in the Supabase database with RLS enabled. A database trigger creates a profile on signup. The public `post-images` Storage bucket serves post images (JPG, PNG, WEBP, GIF; max 5 MB); authenticated users can upload only into their own user-ID folder.
 
 ## Honest MVP status
-- Implemented in code: account signup/sign-in UI, cloud text-post creation/feed, cloud like/unlike, separate admin UI for verification and post removal.
+- Implemented in code: account signup/sign-in UI, cloud post creation/feed with optional image upload and preview, cloud like/unlike, separate admin UI for verification and post removal.
 - Database foundation: follows, comments, groups/members and direct/group messages with RLS policies.
-- Not yet implemented in the frontend: live chat UI, group chat UI, image upload/storage, follow/comment UI, full private-account workflow, user blocking/suspension, reporting/appeals, notifications, and Zenvix AI server integration.
+- Not yet implemented in the frontend: live chat UI, group chat UI, follow/comment UI, full private-account workflow, user blocking/suspension, reporting/appeals, notifications, and Zenvix AI server integration.
 - The current app is a web frontend. It is **not yet deployed** and is not an Android APK.
 - Signup may require email verification depending on the Supabase Auth settings.
 - Admin dashboard and account flows must be tested with real test accounts before inviting users.
