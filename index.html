@@ -163,6 +163,18 @@ publishPost=async function(){
  closeCreate();showPage("home");igcAuthMessage("Post published to cloud.");await igcLoadCloudPosts();
 }
 renderFeed= function(){if(igcSession){igcLoadCloudPosts();return}document.getElementById("feed").innerHTML='<div class="card empty">Sign in above to view real cloud posts. Preview posts are hidden until you sign in.</div>';document.getElementById("myPosts").innerHTML='<p class="muted">Sign in to view your cloud posts.</p>';document.getElementById("postCount").textContent="0";}
+window.saveProfile=async function(){
+ if(!igcSession){igcAuthMessage("Sign in before saving your cloud profile.");return}
+ const display_name=document.getElementById("settingName").value.trim();
+ const username=document.getElementById("settingHandle").value.trim().replace(/^@/,"").toLowerCase();
+ const bio=document.getElementById("settingBio").value.trim();
+ if(!/^[a-z0-9_.]{3,20}$/.test(username)){igcAuthMessage("Username must be 3–20 characters: lowercase letters, numbers, dot or underscore.");return}
+ const {error}=await igcCloud.from("profiles").update({username,display_name,bio}).eq("id",igcSession.user.id);
+ if(error){igcAuthMessage("Profile update failed: "+error.message);return}
+ profile={name:display_name||username,handle:username,bio:bio||""};
+ localStorage.setItem("igc_profile",JSON.stringify(profile));applyProfile();igcAuthMessage("Cloud profile saved.");
+ await igcLoadCloudPosts();
+};
 igcCloud.auth.getSession().then(({data})=>igcSetAuth(data.session));
 igcCloud.auth.onAuthStateChange((_event,session)=>{if(session?.user?.id!==igcSession?.user?.id)igcSetAuth(session)});
 </script>
